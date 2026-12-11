@@ -1,0 +1,36 @@
+{
+  "receipts": 100,
+  "failed": 0,
+  "fields": {
+    "total": {
+      "right": 81,
+      "labelled": 98,
+      "accuracy": 0.826530612244898
+    },
+    "subtotal": {
+      "right": 51,
+      "labelled": 67,
+      "accuracy": 0.7611940298507462
+    },
+    "tax": {
+      "right": 21,
+      "labelled": 47,
+      "accuracy": 0.44680851063829785
+    },
+    "service_charge": {
+      "right": 11,
+      "labelled": 13,
+      "accuracy": 0.8461538461538461
+    }
+  },
+  "items": {
+    "labelled": 221,
+    "predicted": 248,
+    "name_f1": 0.9083155650319829,
+    "strict_f1": 0.8486140724946695
+  },
+  "fully_right": 0.67,
+  "median_seconds": 2.86,
+  "engine": "ollama:qwen2.5vl:7b",
+  "split": "validation"
+}
