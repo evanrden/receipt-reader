@@ -25,12 +25,13 @@
   },
   "items": {
     "labelled": 221,
-    "predicted": 248,
-    "name_f1": 0.9083155650319829,
-    "strict_f1": 0.8486140724946695
+    "predicted": 217,
+    "name_f1": 0.9726027397260274,
+    "strict_f1": 0.908675799086758
   },
-  "fully_right": 0.67,
+  "fully_right": 0.72,
   "median_seconds": 2.86,
   "engine": "ollama:qwen2.5vl:7b",
-  "split": "validation"
+  "split": "validation",
+  "tag": "v1-direct"
 }

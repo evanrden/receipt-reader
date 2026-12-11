@@ -20,6 +20,12 @@ What is scored
   (one-to-one, similarity >= 0.6). Name F1 counts pairs; strict F1 also needs
   the line price to match, and the quantity when the label has one.
 - receipt fully right: every item strictly right, no extra items, and the total right.
+- sub-items: CORD nests toppings, sizes and set contents ("- Sedang", "Ice",
+  "PEARL (R)") inside their main item, while a reader lists them as their own
+  lines. A predicted line that matches a labelled sub-item is neither a hit
+  nor an extra item; it is left out of the item counts.
+- Labels are read from the parquet file at scoring time, so a change here also
+  rescores cached predictions (--score-only).
 """
 
 import argparse
@@ -34,7 +40,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from receipt_reader.engines import make_engine  # noqa: E402
+from receipt_reader.interpret import interpret  # noqa: E402
 from receipt_reader.money import parse_amount, parse_quantity  # noqa: E402
+from receipt_reader.schema import ReceiptLines  # noqa: E402
 
 TOTAL_FIELDS = {  # our field -> (CORD section, CORD key)
     "total": ("total", "total_price"),
@@ -54,7 +62,13 @@ def truth_from_cord(gt: dict) -> dict:
         "quantity": parse_quantity(m.get("cnt")),
         "total_price": parse_amount(m.get("price")),
     } for m in menu if isinstance(m, dict) and m.get("nm")]
-    out = {"items": items}
+    subs = []
+    for m in menu:
+        sub = m.get("sub") if isinstance(m, dict) else None
+        for s in [sub] if isinstance(sub, dict) else (sub or []):
+            if isinstance(s, dict) and s.get("nm"):
+                subs.append(str(s["nm"]).strip())
+    out = {"items": items, "sub_items": subs}
     for field, (section, key) in TOTAL_FIELDS.items():
         value = gt.get(section, {}).get(key) if isinstance(gt.get(section), dict) else None
         out[field] = parse_amount(value) if value is not None else None
@@ -83,6 +97,21 @@ def pair_items(truth: list, pred: list) -> list[tuple[dict, dict]]:
     return pairs
 
 
+def real_predictions(truth: dict, pred_items: list) -> list:
+    """Predicted items minus those that are a labelled sub-item read as its own line (see the docstring)."""
+    subs = [norm(s) for s in truth.get("sub_items") or []]
+    if not subs:
+        return pred_items
+    paired = {id(p) for _, p in pair_items(truth["items"], pred_items)}
+    kept = []
+    for p in pred_items:
+        name = norm(p.get("name", "")).lstrip("-+ ")
+        if id(p) not in paired and any(SequenceMatcher(None, s, name).ratio() >= NAME_MATCH for s in subs):
+            continue
+        kept.append(p)
+    return kept
+
+
 def item_strict_ok(t: dict, p: dict) -> bool:
     if t["total_price"] is not None and t["total_price"] != p.get("total_price"):
         return False
@@ -91,6 +120,13 @@ def item_strict_ok(t: dict, p: dict) -> bool:
     if t["quantity"] is not None and t["quantity"] != 1 and p.get("quantity") is None:
         return False
     return True
+
+
+def reinterpret(pred: dict) -> dict:
+    """Apply the current interpret.py rules to a cached reading, so rule changes can be scored without the AI."""
+    lines = ReceiptLines(**{k: pred.get(k) for k in ("merchant", "date", "invoice_number")},
+                         items=pred.get("items") or [], summary_lines=pred.get("summary_lines") or [])
+    return interpret(lines).model_dump()
 
 
 def score(rows: list[dict]) -> dict:
@@ -105,17 +141,20 @@ def score(rows: list[dict]) -> dict:
             pred = {"items": []}
         else:
             seconds.append(row["seconds"])
+            if pred.get("summary_lines"):      # readings from the "lines" approach
+                pred = reinterpret(pred)
         for f in TOTAL_FIELDS:
             if truth[f] is not None:
                 fields[f][1] += 1
                 fields[f][0] += pred.get(f) == truth[f]
-        pairs = pair_items(truth["items"], pred.get("items") or [])
+        pred_items = real_predictions(truth, pred.get("items") or [])
+        pairs = pair_items(truth["items"], pred_items)
         strict = sum(item_strict_ok(t, p) for t, p in pairs)
         n_truth += len(truth["items"])
-        n_pred += len(pred.get("items") or [])
+        n_pred += len(pred_items)
         n_named += len(pairs)
         n_strict += strict
-        fully_right += (strict == len(truth["items"]) == len(pred.get("items") or [])
+        fully_right += (strict == len(truth["items"]) == len(pred_items)
                         and (truth["total"] is None or pred.get("total") == truth["total"]))
 
     def f1(hits):
@@ -174,6 +213,9 @@ def main():
             print(f"[{len(done)}/{n}] receipt {i}: {status}", flush=True)
 
     rows = [done[i] for i in sorted(done) if i < n]
+    labels = table.column("ground_truth").to_pylist()
+    for row in rows:      # current labelling rules, also for cached rows
+        row["truth"] = truth_from_cord(json.loads(labels[row["index"]])["gt_parse"])
     result = score(rows)
     result.update(engine=args.engine, split=args.split, tag=args.tag)
     (cache.with_suffix(".score.json")).write_text(json.dumps(result, indent=2), encoding="utf-8")

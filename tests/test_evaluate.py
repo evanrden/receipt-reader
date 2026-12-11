@@ -89,3 +89,17 @@ def test_a_failed_reading_counts_as_all_wrong():
 def test_dissimilar_names_are_not_paired():
     pred = {**PERFECT, "items": [{"name": "CHICKEN WINGS", "total_price": 16500}]}
     assert ev.score([row(pred)])["items"]["name_f1"] == 0
+
+
+def test_sub_items_read_as_their_own_lines_are_not_extras():
+    gt = {"menu": [{"nm": "Dum Dum Thai Tea", "cnt": "1", "price": "19,000", "sub": {"nm": "Ice", "price": "1,000"}},
+                   {"nm": "Seaweed Chicken", "cnt": "1", "price": "42,000",
+                    "sub": [{"nm": "- Sedang"}, {"nm": "Extra Rice"}]}],
+          "total": {"total_price": "62,000"}}
+    truth = ev.truth_from_cord(gt)
+    assert truth["sub_items"] == ["Ice", "- Sedang", "Extra Rice"]
+    pred = [{"name": "Dum Dum Thai Tea", "total_price": 19000}, {"name": "Ice", "total_price": 1000},
+            {"name": "Seaweed Chicken", "total_price": 42000}, {"name": "Sedang", "total_price": 0},
+            {"name": "Mystery Cake", "total_price": 5000}]
+    kept = [p["name"] for p in ev.real_predictions(truth, pred)]
+    assert kept == ["Dum Dum Thai Tea", "Seaweed Chicken", "Mystery Cake"]   # a real extra stays an extra

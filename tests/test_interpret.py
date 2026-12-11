@@ -11,10 +11,14 @@ from receipt_reader.schema import ReceiptLines
     ("Discount 10%", "discount"), ("DISKON", "discount"), ("Potongan", "discount"),
     ("TOTAL", "total"), ("Grand Total", "total"), ("Jumlah", "total"), ("TOTAL TAGIHAN", "total"),
     ("CASH", "paid"), ("Tunai", "paid"), ("DEBIT BCA", "paid"), ("OVO", "paid"), ("QRIS", "paid"),
+    ("GIFT50", "paid"),
     ("Change", "change"), ("Kembali", "change"), ("KEMBALIAN", "change"),
     ("Total Item", "count"), ("Total Qty", "count"), ("Jumlah Item", "count"),
     ("Pembulatan", "rounding"), ("Rounding", "rounding"),
     ("Ongkir", "other"),
+    ("P.Rest 10%", "tax"), ("P.Resto 10%", "tax"), ("Servi Charge 5%", "service_charge"),
+    ("Discounts", "discount"), ("DISC ITEM", "discount"), ("Tendered", "paid"),
+    ("Total Tax Included:", "included_tax"), ("PPN termasuk", "included_tax"),
 ])
 def test_classify(label, field):
     assert classify(label) == field
@@ -49,3 +53,22 @@ def test_lines_without_an_amount_are_skipped_and_fields_without_lines_stay_empty
 def test_items_and_header_fields_are_kept():
     r = interpret(lines(merchant="Toko A", date="2026-12-11", items=[{"name": "TEH", "total_price": 5000}]))
     assert r.merchant == "Toko A" and r.items[0].name == "TEH"
+
+
+def test_a_receipt_with_only_a_subtotal_line_has_that_as_its_total():
+    assert interpret(lines(("Sub Total", 30000), ("Tunai", 50000), ("Kembalian", 20000))).total == 30000
+
+
+def test_a_subtotal_is_not_the_total_when_tax_is_added():
+    assert interpret(lines(("Sub Total", 30000), ("PPN", 3300))).total is None
+
+
+def test_change_printed_as_negative_is_positive():
+    assert interpret(lines(("TOTAL", 45500), ("CASH", 50000), ("CHANGE", -4500))).change == 4500
+
+
+def test_a_line_with_only_a_unit_price_gets_its_line_total():
+    r = interpret(lines(items=[{"name": "SAYUR", "quantity": 2, "unit_price": 4000},
+                               {"name": "TEH", "unit_price": 5000},
+                               {"name": "KOPI", "quantity": 2, "unit_price": 9000, "total_price": 18000}]))
+    assert [i.total_price for i in r.items] == [8000, 5000, 18000]

@@ -10,23 +10,30 @@ only transcribes label + amount, and these rules decide what a label means.
 
 import re
 
-from .schema import Receipt, ReceiptLines
+from .schema import Item, Receipt, ReceiptLines
 
 # Checked in this order; the first rule that matches wins.
 # "SUBTOTAL" must be tested before "TOTAL", counts ("Total Item") before totals.
+# Labels added after reading the mistakes on CORD validation receipts: P.Rest/P.Resto
+# (restaurant tax), Servi Charge, Discounts, Tendered, DISC ITEM, Tax Included.
 RULES: list[tuple[str, re.Pattern]] = [
-    ("count", re.compile(r"\b(item|items|qty|quantity|pcs|jumlah item|jml item|menu)\b")),
+    # tax already inside the prices ("Total Tax Included", "PPN termasuk"): not added on top
+    ("included_tax", re.compile(r"\b(incl|included|including|inclusive|termasuk)\b")),
     ("subtotal", re.compile(r"sub\s*-?\s*total|\bsubttl\b|\bsub\s*ttl\b")),
+    # before "count": "DISC ITEM" is a discount, not a number of items
+    ("discount", re.compile(r"\b(disc\w*|diskon|potongan|promo|hemat|voucher)\b")),
+    ("count", re.compile(r"\b(item|items|qty|quantity|pcs|jumlah item|jml item|menu)\b")),
     ("change", re.compile(r"\b(change|kembali|kembalian|kembalian tunai)\b")),
     ("rounding", re.compile(r"\b(round|rounding|pembulatan)\b")),
-    ("tax", re.compile(r"\b(tax|pajak|ppn|pb\s*1|pbi|vat|pph)\b")),
-    ("service_charge", re.compile(r"\b(service|svc|srv|s/c|sc|servis|layanan)\b")),
-    ("discount", re.compile(r"\b(disc|discount|diskon|potongan|promo|hemat|voucher)\b")),
+    ("tax", re.compile(r"\b(tax|pajak|ppn|pb\s*1|pbi|vat|pph)\b|\bp\.\s*rest\w*")),
+    ("service_charge", re.compile(r"\b(service|svc|srv|s/c|sc|servi|servis|layanan)\b")),
     ("paid", re.compile(
         r"\b(cash|tunai|debit|debet|credit|kredit|card|kartu|bayar|dibayar|payment|pembayaran|edc|qris|"
-        r"ovo|gopay|go-pay|dana|shopeepay|linkaja|e-?money|flazz|bca|mandiri|bni|bri|visa|master|mastercard)\b")),
+        r"ovo|gopay|go-pay|dana|shopeepay|linkaja|e-?money|flazz|bca|mandiri|bni|bri|visa|master|mastercard|"
+        r"gift\w*|gv|tender\w*)\b")),
     ("total", re.compile(r"\b(total|ttl|grand total|jumlah|amount|tagihan|netto|due)\b")),
 ]
+
 
 
 def classify(label: str) -> str:
@@ -53,18 +60,30 @@ def interpret(lines: ReceiptLines) -> Receipt:
         return found.get(field, [None])[-1]
 
     discount = found.get("discount")
+    subtotal, tax, service = first("subtotal"), first("tax"), first("service_charge")
+    # "TOTAL" then "GRAND TOTAL", or a total before and after rounding: the last one is what's paid
+    total = last("total")
+    if total is None and subtotal is not None and tax is None and service is None and not discount:
+        total = subtotal          # small shops print only "Sub Total": nothing is added, so that is the total
+    change = first("change")
     return Receipt(
         merchant=lines.merchant,
         date=lines.date,
         invoice_number=lines.invoice_number,
-        items=lines.items,
-        subtotal=first("subtotal"),
+        items=[_with_line_total(i) for i in lines.items],
+        subtotal=subtotal,
         discount=abs(sum(discount)) if discount else None,
-        service_charge=first("service_charge"),
-        tax=first("tax"),
-        # "TOTAL" then "GRAND TOTAL", or a total before and after rounding: the last one is what's paid
-        total=last("total"),
+        service_charge=service,
+        tax=tax,
+        total=total,
         paid=sum(found["paid"]) if "paid" in found else None,   # split payments add up
-        change=first("change"),
+        change=abs(change) if change is not None else None,     # some printers show it as -4,500
         summary_lines=lines.summary_lines,
     )
+
+
+def _with_line_total(item: Item) -> Item:
+    """The model often puts a one-off price under unit price only: the line total is then quantity x unit price."""
+    if item.total_price is None and item.unit_price is not None:
+        return item.model_copy(update={"total_price": round((item.quantity or 1) * item.unit_price)})
+    return item
