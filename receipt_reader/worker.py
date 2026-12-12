@@ -17,6 +17,19 @@ from .store import FAILED, QUEUED, READING, Store
 log = logging.getLogger("receipt_reader.worker")
 
 
+def page_file(images: Path, receipt_id: int, page: int = 1) -> Path:
+    """Page 1 is <id>.jpg, page 2 <id>-2.jpg, ..."""
+    return images / (f"{receipt_id}.jpg" if page == 1 else f"{receipt_id}-{page}.jpg")
+
+
+def page_files(images: Path, receipt_id: int) -> list[Path]:
+    files, page = [], 1
+    while page_file(images, receipt_id, page).exists():
+        files.append(page_file(images, receipt_id, page))
+        page += 1
+    return files
+
+
 class Worker:
     def __init__(self, store: Store, images: Path, engine_for: Callable[[], object]):
         self.store = store
@@ -52,7 +65,7 @@ class Worker:
         self.store.set_status(receipt_id, READING)
         try:
             engine = self.engine_for()
-            reading = engine.read((self.images / f"{receipt_id}.jpg").read_bytes())
+            reading = engine.read([p.read_bytes() for p in page_files(self.images, receipt_id)])
             self.store.save_reading(receipt_id, reading.receipt, reading.engine, reading.seconds)
         except Exception as e:
             log.exception("Reading receipt %s failed", receipt_id)

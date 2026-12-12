@@ -77,6 +77,7 @@ input.invalid { border-color: var(--bad); background: var(--bad-bg); }
 }
 .stats { display: flex; gap: 1.5rem; flex-wrap: wrap; }
 .stats .alert strong { color: var(--warn); }
+.warn { color: var(--warn); }
 
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 .receipts { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
@@ -101,6 +102,7 @@ tr.state-check td, tr.state-failed td { background: #fffbeb; }
 .review { display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; gap: 1.5rem; align-items: start; max-width: 1400px; }
 .photo { margin: 0; position: sticky; top: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem; max-height: calc(100vh - 2rem); overflow: auto; }
 .photo img { width: 100%; display: block; cursor: zoom-in; }
+.photo img + img { margin-top: .5rem; border-top: 1px dashed var(--line); padding-top: .5rem; }
 .photo.zoomed img { width: auto; max-width: none; cursor: zoom-out; }
 .photo figcaption { padding: .4rem .25rem 0; }
 .reading { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; }

@@ -24,7 +24,7 @@ from .export import Entry, to_excel
 from .files import MAX_BYTES, UploadError, prepare
 from .schema import Receipt
 from .store import DONE, FAILED, QUEUED, READING, Row, Store
-from .worker import Worker
+from .worker import Worker, page_file, page_files
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_ENGINE = "ollama:qwen3-vl:8b-instruct"
@@ -83,7 +83,7 @@ def create_app(data_dir: Path, engine_for=None, start_worker: bool = True) -> Fa
     @app.get("/api/receipts")
     def list_receipts():
         rows = store.all()
-        return {"receipts": [describe(r, rows) for r in rows]}
+        return {"receipts": [describe(r, rows, images) for r in rows]}
 
     @app.post("/api/receipts")
     async def upload(files: Annotated[list[UploadFile], File()]):
@@ -102,16 +102,17 @@ def create_app(data_dir: Path, engine_for=None, start_worker: bool = True) -> Fa
                 where = f"#{same.id} ({same.filename})" if same else "another receipt"
                 rejected.append({"filename": name, "reason": f"Already uploaded as {where}"})
                 continue
-            (images / f"{receipt_id}.jpg").write_bytes(prepared.image)
+            for page, image in enumerate(prepared.images, start=1):
+                page_file(images, receipt_id, page).write_bytes(image)
             worker.submit(receipt_id)
             added.append(receipt_id)
         rows = store.all()
-        return {"added": [describe(r, rows) for r in rows if r.id in added], "rejected": rejected}
+        return {"added": [describe(r, rows, images) for r in rows if r.id in added], "rejected": rejected}
 
     @app.get("/api/receipts/{receipt_id}")
     def get_receipt(receipt_id: int):
         row = _get(store, receipt_id)
-        return describe(row, store.all())
+        return describe(row, store.all(), images)
 
     @app.put("/api/receipts/{receipt_id}")
     def save_receipt(receipt_id: int, receipt: Receipt):
@@ -119,7 +120,7 @@ def create_app(data_dir: Path, engine_for=None, start_worker: bool = True) -> Fa
         if row.status != DONE:
             raise HTTPException(409, "This receipt hasn't been read yet")
         store.save_review(receipt_id, receipt)
-        return describe(_get(store, receipt_id), store.all())
+        return describe(_get(store, receipt_id), store.all(), images)
 
     @app.post("/api/receipts/{receipt_id}/check")
     def check_draft(receipt: Receipt):
@@ -132,20 +133,21 @@ def create_app(data_dir: Path, engine_for=None, start_worker: bool = True) -> Fa
         if row.status in (QUEUED, READING):
             raise HTTPException(409, "Already waiting to be read")
         worker.submit(receipt_id)
-        return describe(_get(store, receipt_id), store.all())
+        return describe(_get(store, receipt_id), store.all(), images)
 
     @app.delete("/api/receipts/{receipt_id}")
     def delete(receipt_id: int):
         _get(store, receipt_id)
         store.delete(receipt_id)
-        (images / f"{receipt_id}.jpg").unlink(missing_ok=True)
+        for path in page_files(images, receipt_id):
+            path.unlink(missing_ok=True)
         return {"deleted": receipt_id}
 
     @app.get("/api/receipts/{receipt_id}/image")
-    def image(receipt_id: int):
+    def image(receipt_id: int, page: int = 1):
         _get(store, receipt_id)
-        path = images / f"{receipt_id}.jpg"
-        if not path.exists():
+        path = page_file(images, receipt_id, page) if page >= 1 else None
+        if path is None or not path.exists():
             raise HTTPException(404, "Image missing")
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
@@ -188,7 +190,7 @@ def _get(store: Store, receipt_id: int) -> Row:
     return row
 
 
-def describe(row: Row, rows: list[Row]) -> dict:
+def describe(row: Row, rows: list[Row], images: Path | None = None) -> dict:
     """A receipt for the page: its reading, the maths check and a one-word state."""
     issues = [{"field": i.field, "message": i.message} for i in check(row.receipt)] if row.receipt else []
     twin = duplicate_of(row, rows)
@@ -207,6 +209,7 @@ def describe(row: Row, rows: list[Row]) -> dict:
         state = "check" if issues else "ok"
     return {
         "id": row.id, "filename": row.filename, "kind": row.kind, "pages": row.pages,
+        "pages_read": len(page_files(images, row.id)) if images else 1,
         "created_at": row.created_at, "status": row.status, "state": state, "error": row.error,
         "engine": row.engine, "seconds": row.seconds, "reviewed": row.reviewed,
         "receipt": row.receipt.model_dump() if row.receipt else None, "issues": issues,

@@ -30,6 +30,7 @@ Rules:
   discount, service, tax such as PB1 or PPN, total, cash or card payment,
   change), top to bottom, with its label exactly as printed.
 - Use null for anything that is not printed. Do not calculate missing values.
+- Several images are consecutive pages of one document: read them as one.
 """
 
 MAX_SIDE = 1600  # px; larger photos are scaled down before sending
@@ -42,6 +43,10 @@ def image_bytes_for_model(data: bytes) -> bytes:
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=92)
     return out.getvalue()
+
+
+def _pages(image: bytes | list[bytes]) -> list[bytes]:
+    return [image] if isinstance(image, bytes) else list(image)
 
 
 @dataclass
@@ -64,7 +69,9 @@ class OllamaEngine:
     def name(self) -> str:
         return f"ollama:{self.model}"
 
-    def read(self, image: bytes) -> Reading:
+    def read(self, image: bytes | list[bytes]) -> Reading:
+        """One photo, or the pages of one document."""
+        pages = _pages(image)
         start = time.perf_counter()
         response = httpx.post(
             f"{self.host}/api/chat",
@@ -73,12 +80,13 @@ class OllamaEngine:
                 "messages": [{
                     "role": "user",
                     "content": PROMPT,
-                    "images": [base64.b64encode(image_bytes_for_model(image)).decode()],
+                    "images": [base64.b64encode(image_bytes_for_model(p)).decode() for p in pages],
                 }],
                 "format": json_schema(),   # structured output: the reply must match the schema
                 "stream": False,
                 "think": False,
-                "options": {"temperature": 0, "num_ctx": 8192},
+                # each page is ~1,600 tokens of image; leave room for the answer
+                "options": {"temperature": 0, "num_ctx": 8192 if len(pages) == 1 else 4096 + 3072 * len(pages)},
             },
             timeout=self.timeout,
         )
@@ -99,13 +107,14 @@ class GeminiEngine:
     def name(self) -> str:
         return f"gemini:{self.model}"
 
-    def read(self, image: bytes) -> Reading:
+    def read(self, image: bytes | list[bytes]) -> Reading:
         from google.genai import types
 
         start = time.perf_counter()
+        parts = [types.Part.from_bytes(data=image_bytes_for_model(p), mime_type="image/jpeg") for p in _pages(image)]
         response = self._client.models.generate_content(
             model=self.model,
-            contents=[types.Part.from_bytes(data=image_bytes_for_model(image), mime_type="image/jpeg"), PROMPT],
+            contents=[*parts, PROMPT],
             config=types.GenerateContentConfig(
                 temperature=0,
                 response_mime_type="application/json",

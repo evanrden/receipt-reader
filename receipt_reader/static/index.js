@@ -40,7 +40,7 @@ function row(r) {
   const issue = r.state === "failed" ? r.error : r.issues.map((i) => i.message).join("\n");
   return el("tr", { class: `state-${r.state}` },
     el("td", { class: "muted" }, r.id),
-    el("td", { class: "file", title: r.filename }, r.filename, r.pages > 1 ? el("span", { class: "muted small" }, ` (page 1 of ${r.pages})`) : null),
+    el("td", { class: "file", title: r.filename }, r.filename, pagesNote(r)),
     el("td", {}, rec.merchant || el("span", { class: "muted" }, "—")),
     el("td", {}, rec.date || el("span", { class: "muted" }, "—")),
     el("td", { class: "num" }, r.receipt ? rec.items.length : ""),
@@ -53,6 +53,12 @@ function row(r) {
         : el("button", { type: "button", class: "secondary small", disabled: !r.receipt, onclick: open },
             r.state === "check" ? "Review" : "Open"),
       el("button", { type: "button", class: "icon", title: "Delete", "aria-label": `Delete receipt ${r.id}`, onclick: () => remove(r) }, "🗑")));
+}
+
+function pagesNote(r) {
+  if (r.pages <= 1) return null;
+  const text = r.pages_read < r.pages ? ` (first ${r.pages_read} of ${r.pages} pages)` : ` (${r.pages} pages)`;
+  return el("span", { class: `small ${r.pages_read < r.pages ? "warn" : "muted"}` }, text);
 }
 
 async function upload(fileList) {

@@ -13,6 +13,7 @@ async function load() {
   const r = await api("GET", `/api/receipts/${ID}`);
   current = r;
   $("filename").textContent = r.filename;
+  showPages(r);
   if (!r.receipt) {
     form.hidden = true;
     const box = $("not-ready");
@@ -28,6 +29,14 @@ async function load() {
   fill(r.receipt);
   showIssues(r.issues, r.state);
   dirty = false;
+}
+
+function showPages(r) {
+  const count = Math.max(1, r.pages_read || 1);
+  $("pages").replaceChildren(...Array.from({ length: count }, (_, i) =>
+    el("img", { src: `/api/receipts/${ID}/image?page=${i + 1}`, alt: `Page ${i + 1} of the uploaded receipt`, loading: "lazy" })));
+  $("photo-note").textContent = (r.pages > count ? `Only the first ${count} of ${r.pages} pages were read. ` : "")
+    + "Click the photo to zoom.";
 }
 
 function fill(rec) {
@@ -159,7 +168,7 @@ form.addEventListener("focusout", (e) => {   // tidy amounts as Indonesians writ
 $("add-item").onclick = () => { const tr = itemRow(); $("items").append(tr); tr.querySelector("input").focus(); changed(); };
 $("reread").onclick = reread;
 $("delete").onclick = remove;
-$("photo").onclick = (e) => e.currentTarget.closest("figure").classList.toggle("zoomed");
+$("pages").onclick = (e) => { if (e.target.tagName === "IMG") e.currentTarget.closest("figure").classList.toggle("zoomed"); };
 window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
 
 load().catch((e) => { $("not-ready").hidden = false; $("not-ready").textContent = e.message; });

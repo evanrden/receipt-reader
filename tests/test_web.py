@@ -37,10 +37,13 @@ COFFEE = Receipt(merchant="Kopi Kenangan", date="2026-12-11",
 class FakeAI:
     def __init__(self):
         self.answers = []      # Receipts (or exceptions) to return, in order
-        self.seen = []
+        self.seen = []         # first page of each reading
+        self.pages = []        # number of pages in each reading
 
-    def read(self, image: bytes) -> Reading:
-        self.seen.append(image)
+    def read(self, image) -> Reading:
+        pages = [image] if isinstance(image, bytes) else list(image)
+        self.pages.append(len(pages))
+        self.seen.append(pages[0])
         answer = self.answers.pop(0) if self.answers else COFFEE
         if isinstance(answer, Exception):
             raise answer
@@ -88,12 +91,32 @@ def test_a_reading_that_doesnt_add_up_needs_checking(client, ai):
     assert "Subtotal - discount + service + tax = Rp 39.600, but the total says Rp 49.600" in r["issues"][0]["message"]
 
 
-def test_a_pdf_becomes_an_image_and_its_pages_are_counted(client, ai):
+def test_every_page_of_a_pdf_is_read_together(client, ai):
     body = upload(client, ("invoice.pdf", pdf(pages=3), "application/pdf"))
-    assert body["added"][0]["kind"] == "pdf" and body["added"][0]["pages"] == 3
-    assert ai.seen[0].startswith(b"\xff\xd8")
-    image = client.get("/api/receipts/1/image")
-    assert image.status_code == 200 and image.headers["content-type"] == "image/jpeg"
+    added = body["added"][0]
+    assert (added["kind"], added["pages"], added["pages_read"]) == ("pdf", 3, 3)
+    assert ai.pages == [3] and ai.seen[0].startswith(b"\xff\xd8")     # one reading, three images
+    for page in (1, 2, 3):
+        image = client.get(f"/api/receipts/1/image?page={page}")
+        assert image.status_code == 200 and image.headers["content-type"] == "image/jpeg"
+    assert client.get("/api/receipts/1/image?page=4").status_code == 404
+    assert client.get("/api/receipts/1/image?page=0").status_code == 404
+
+
+def test_a_long_pdf_reads_only_the_first_five_pages(client, ai):
+    added = upload(client, ("long.pdf", pdf(pages=7), "application/pdf"))["added"][0]
+    assert (added["pages"], added["pages_read"]) == (7, 5)
+    assert ai.pages == [5]
+
+
+def test_an_iphone_photo_is_accepted(client, ai):
+    import pillow_heif  # noqa: F401  (registers the HEIC format with Pillow)
+
+    out = io.BytesIO()
+    Image.new("RGB", (300, 500), "white").save(out, format="HEIF")
+    body = upload(client, ("IMG_0001.HEIC", out.getvalue(), "image/heic"))
+    assert body["added"][0]["kind"] == "heic"
+    assert ai.seen[0].startswith(b"\xff\xd8")      # turned into a JPEG for the AI
 
 
 def test_files_that_are_not_receipts_are_refused(client):
@@ -102,8 +125,8 @@ def test_files_that_are_not_receipts_are_refused(client):
                   ("empty.png", b"", "image/png"), read=False)
     assert body["added"] == []
     assert [r["reason"] for r in body["rejected"]] == [
-        "Not a photo or PDF (use JPG, PNG, WebP or PDF)",
-        "Not a photo or PDF (use JPG, PNG, WebP or PDF)",
+        "Not a photo or PDF (use JPG, PNG, WebP, HEIC or PDF)",
+        "Not a photo or PDF (use JPG, PNG, WebP, HEIC or PDF)",
         "The file is empty",
     ]
 
@@ -165,8 +188,8 @@ def test_saving_before_the_reading_is_done_is_refused(client):
     assert client.put("/api/receipts/1", json=COFFEE.model_dump()).status_code == 409
 
 
-def test_delete_removes_the_receipt_and_its_image(client):
-    upload(client, ("struk.jpg", photo(), "image/jpeg"))
+def test_delete_removes_the_receipt_and_its_images(client):
+    upload(client, ("invoice.pdf", pdf(pages=2), "application/pdf"))
     assert client.delete("/api/receipts/1").status_code == 200
     assert client.get("/api/receipts/1").status_code == 404
     assert list(client.app.state.images.iterdir()) == []

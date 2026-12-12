@@ -1,10 +1,10 @@
 """
-Uploaded files: check what they really are, and turn them into an image.
+Uploaded files: check what they really are, and turn them into images.
 
 The file name and the browser's content type are only claims, so the type is
-read from the first bytes. Photos (JPEG, PNG, WebP) are used as they are; a
-PDF's first page is rendered to an image (an invoice's first page carries the
-items and the total; later pages are counted and reported).
+read from the first bytes. Photos (JPEG, PNG, WebP, and HEIC from iPhones) give
+one image; a PDF gives one image per page, up to MAX_PAGES, and the AI reads
+the pages together as one document (an invoice's items can run over a page).
 """
 
 import hashlib
@@ -13,10 +13,21 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps
 
+try:   # iPhone photos (HEIC); optional so the rest works without it
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+    HEIC = True
+except ImportError:
+    HEIC = False
+
 MAX_BYTES = 20 * 1024 * 1024      # 20 MB per file
 MAX_PIXELS = 50_000_000           # a 50-megapixel photo; bigger is refused (decompression bombs)
+MAX_PAGES = 5                     # PDF pages sent to the AI; more would overflow its context
 PREVIEW_SIDE = 1600
 PDF_DPI = 200
+
+HEIC_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"}
 
 
 class UploadError(ValueError):
@@ -25,9 +36,9 @@ class UploadError(ValueError):
 
 @dataclass
 class Prepared:
-    kind: str           # "jpeg", "png", "webp", "pdf"
-    image: bytes        # JPEG of the receipt (first page for a PDF), for the AI and the preview
-    pages: int
+    kind: str             # "jpeg", "png", "webp", "heic", "pdf"
+    images: list[bytes]   # JPEG per page, for the AI and the preview
+    pages: int            # pages in the file (a PDF may have more than len(images))
     sha256: str
 
 
@@ -38,6 +49,8 @@ def sniff(data: bytes) -> str | None:
         return "png"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
+    if data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS:
+        return "heic"
     if data.startswith(b"%PDF-"):
         return "pdf"
     return None
@@ -50,14 +63,15 @@ def prepare(data: bytes) -> Prepared:
         raise UploadError(f"The file is larger than {MAX_BYTES // (1024 * 1024)} MB")
     kind = sniff(data)
     if kind is None:
-        raise UploadError("Not a photo or PDF (use JPG, PNG, WebP or PDF)")
+        raise UploadError("Not a photo or PDF (use JPG, PNG, WebP, HEIC or PDF)")
+    if kind == "heic" and not HEIC:
+        raise UploadError("iPhone photos (HEIC) need the pillow-heif package")
 
-    pages = 1
     if kind == "pdf":
-        image, pages = _render_pdf(data)
+        images, pages = _render_pdf(data)
     else:
-        image = _normalise(data)
-    return Prepared(kind, image, pages, hashlib.sha256(data).hexdigest())
+        images, pages = [_normalise(data)], 1
+    return Prepared(kind, images, pages, hashlib.sha256(data).hexdigest())
 
 
 def _normalise(data: bytes) -> bytes:
@@ -76,7 +90,7 @@ def _normalise(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def _render_pdf(data: bytes) -> tuple[bytes, int]:
+def _render_pdf(data: bytes) -> tuple[list[bytes], int]:
     import pymupdf
 
     try:
@@ -88,9 +102,11 @@ def _render_pdf(data: bytes) -> tuple[bytes, int]:
             raise UploadError("The PDF is password-protected")
         if doc.page_count == 0:
             raise UploadError("The PDF has no pages")
-        page = doc[0]
-        zoom = PDF_DPI / 72
-        if page.rect.width * zoom * page.rect.height * zoom > MAX_PIXELS:
-            zoom = (MAX_PIXELS / (page.rect.width * page.rect.height)) ** 0.5
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-        return _normalise(pix.tobytes("png")), doc.page_count
+        images = []
+        for page in list(doc)[:MAX_PAGES]:
+            zoom = PDF_DPI / 72
+            if page.rect.width * zoom * page.rect.height * zoom > MAX_PIXELS:
+                zoom = (MAX_PIXELS / (page.rect.width * page.rect.height)) ** 0.5
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            images.append(_normalise(pix.tobytes("png")))
+        return images, doc.page_count
