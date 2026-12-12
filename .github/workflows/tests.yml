@@ -20,5 +20,5 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
-      - name: Tests (no AI needed: a fake engine stands in)
+      - name: Tests (no AI needed, a fake engine stands in)
         run: python -m pytest -v
