@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt Reader</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>Receipt Reader</h1>
+      <p class="muted">Photos or PDFs of receipts and invoices &rarr; checked &rarr; Excel</p>
+    </div>
+    <label class="engine">
+      <span class="muted">Read with</span>
+      <select id="engine" aria-label="AI that reads the receipts"></select>
+      <span id="engine-hint" class="hint"></span>
+    </label>
+  </header>
+
+  <main>
+    <section id="drop" class="drop" tabindex="0" aria-label="Upload receipts">
+      <input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+      <p><strong>Drop receipts here</strong> or <button type="button" id="pick" class="link">choose files</button></p>
+      <p class="muted">JPG, PNG, WebP or PDF, up to 20 MB each. Several at once is fine.</p>
+    </section>
+    <div id="messages" aria-live="polite"></div>
+
+    <section class="summary" id="summary" hidden>
+      <div class="stats">
+        <span><strong id="count">0</strong> receipts</span>
+        <span id="to-check-wrap"><strong id="to-check">0</strong> to check</span>
+        <span id="waiting-wrap" hidden><strong id="waiting">0</strong> being read</span>
+        <span>Total <strong id="grand-total">Rp 0</strong></span>
+      </div>
+      <a class="button" id="download" href="/export.xlsx">Download Excel</a>
+    </section>
+
+    <table class="receipts" id="table" hidden>
+      <thead>
+        <tr>
+          <th>#</th><th>File</th><th>Store / supplier</th><th>Date</th>
+          <th class="num">Items</th><th class="num">Total</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" class="muted empty">No receipts yet.</p>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/index.js"></script>
+</body>
+</html>

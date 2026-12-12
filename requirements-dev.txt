@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+ruff>=0.6
+pyarrow>=16   # reads the CORD dataset for scripts/evaluate_cord.py

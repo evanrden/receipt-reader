@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review receipt #{{ receipt_id }} · Receipt Reader</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-receipt-id="{{ receipt_id }}">
+  <header class="top">
+    <div class="brand">
+      <a href="/" class="back">&larr; All receipts</a>
+      <h1>Receipt #{{ receipt_id }} <span id="filename" class="muted small"></span></h1>
+    </div>
+    <div class="nav">
+      <button type="button" id="prev" class="secondary">&larr; Previous</button>
+      <button type="button" id="next" class="secondary">Next &rarr;</button>
+    </div>
+  </header>
+
+  <main class="review">
+    <figure class="photo">
+      <img id="photo" src="/api/receipts/{{ receipt_id }}/image" alt="The uploaded receipt">
+      <figcaption class="muted small" id="photo-note">Click the photo to zoom.</figcaption>
+    </figure>
+
+    <form id="form" class="reading" autocomplete="off" hidden>
+      <div id="state" class="state"></div>
+      <ul id="issues" class="issues"></ul>
+
+      <fieldset class="grid">
+        <label>Store / supplier <input name="merchant"></label>
+        <label>Date <input name="date" placeholder="YYYY-MM-DD"></label>
+        <label>Receipt no. <input name="invoice_number"></label>
+      </fieldset>
+
+      <h2>Items</h2>
+      <table class="items">
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th><th></th></tr></thead>
+        <tbody id="items"></tbody>
+      </table>
+      <button type="button" id="add-item" class="link">+ Add item</button>
+
+      <h2>Totals</h2>
+      <fieldset class="totals">
+        <label>Subtotal <input name="subtotal" class="money" inputmode="numeric"></label>
+        <label>Discount <input name="discount" class="money" inputmode="numeric"></label>
+        <label>Service <input name="service_charge" class="money" inputmode="numeric"></label>
+        <label>Tax <input name="tax" class="money" inputmode="numeric"></label>
+        <label class="strong">Total <input name="total" class="money" inputmode="numeric"></label>
+        <label>Paid <input name="paid" class="money" inputmode="numeric"></label>
+        <label>Change <input name="change" class="money" inputmode="numeric"></label>
+      </fieldset>
+
+      <details class="lines">
+        <summary>Lines the AI copied below the items</summary>
+        <ul id="summary-lines" class="muted small"></ul>
+      </details>
+
+      <div class="form-actions">
+        <button type="submit" id="save">Save as reviewed</button>
+        <span id="saved" class="muted" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <button type="button" id="reread" class="secondary">Read again</button>
+        <button type="button" id="delete" class="danger">Delete</button>
+      </div>
+    </form>
+    <div id="not-ready" class="not-ready" hidden></div>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/review.js"></script>
+</body>
+</html>
