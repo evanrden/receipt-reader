@@ -26,10 +26,10 @@
   "items": {
     "labelled": 221,
     "predicted": 221,
-    "name_f1": 0.9728506787330317,
-    "strict_f1": 0.8733031674208145
+    "name_f1": 0.9773755656108597,
+    "strict_f1": 0.8959276018099548
   },
-  "fully_right": 0.77,
+  "fully_right": 0.8,
   "median_seconds": 3.52,
   "engine": "ollama:qwen2.5vl:7b",
   "split": "validation",

@@ -43,18 +43,19 @@ Qwen2.5-VL 7B on 100 validation receipts:
 |---|---|---|
 | Total read correctly | 83% | 98% |
 | Tax read correctly | 45% | 98% |
-| Item names found (F1) | 0.97 | 0.97 |
-| Item lines right, name and price (F1) | 0.91 | 0.87 |
-| Whole receipt right (every item and the total) | 72% | 77% |
+| Item names found (F1) | 0.97 | 0.98 |
+| Item lines right, name, quantity and price (F1) | 0.91 | 0.90 |
+| Whole receipt right (every item and the total) | 72% | 80% |
 
-Copying lines fixed the totals but cost a little on item prices. Finding out why is the next
-thing to do.
+Copying lines first cost some item accuracy (0.87). Most of the lost lines had the right price
+but no quantity: the model had written it into the name ("2 KOL GORENG"). A rule now takes a
+count off the front of a name; what's left is mostly quantities the model didn't read at all.
 
 And how much the maths check helps, on the same receipts:
 
 - it flags **13%** of receipts for review;
-- it catches **8 of the 11** receipts that were read wrong;
-- **97%** of the receipts it doesn't flag are fully right.
+- it catches **8 of the 10** receipts that were read wrong;
+- **98%** of the receipts it doesn't flag are fully right.
 
 These numbers are flattering, because the rules were written while looking at these receipts.
 **Still to do:** the same measurement for Qwen3-VL (now the default), and the final score on the
@@ -102,7 +103,7 @@ receipt_reader/
   web.py         FastAPI app; pages in templates/ and static/
   export.py      Excel
 scripts/         CORD scoring
-tests/           pytest (142 tests)
+tests/           pytest (151 tests)
 ```
 
 Things handled on purpose:

@@ -82,8 +82,19 @@ def interpret(lines: ReceiptLines) -> Receipt:
     )
 
 
+# "2 TEH MANIS", "2x KOPI", "1Prs Sop Sui Jiao": a count the model left at the front of the name.
+# A number followed by another digit or % ("50% CHICKEN", "1 x 20,000") is not a count.
+QTY_IN_NAME = re.compile(r"^\s*(\d{1,3})\s*(?:x|pcs|prs|porsi)?\s+(?=[^\d\s%])(?!x\s*\d)", re.IGNORECASE)
+
+
 def _with_line_total(item: Item) -> Item:
-    """The model often puts a one-off price under unit price only: the line total is then quantity x unit price."""
+    """Tidy one item: take a count out of the name, and fill the line total from quantity x unit price."""
+    update = {}
+    m = QTY_IN_NAME.match(item.name)
+    if m and item.quantity is None:
+        update.update(quantity=float(m.group(1)), name=item.name[m.end():].strip())
+    quantity = update.get("quantity", item.quantity)
     if item.total_price is None and item.unit_price is not None:
-        return item.model_copy(update={"total_price": round((item.quantity or 1) * item.unit_price)})
-    return item
+        # The model often puts a one-off price under unit price only
+        update["total_price"] = round((quantity or 1) * item.unit_price)
+    return item.model_copy(update=update) if update else item

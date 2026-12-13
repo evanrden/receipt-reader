@@ -72,3 +72,19 @@ def test_a_line_with_only_a_unit_price_gets_its_line_total():
                                {"name": "TEH", "unit_price": 5000},
                                {"name": "KOPI", "quantity": 2, "unit_price": 9000, "total_price": 18000}]))
     assert [i.total_price for i in r.items] == [8000, 5000, 18000]
+
+
+@pytest.mark.parametrize("name, quantity, rest", [
+    ("2 KOL GORENG", 2, "KOL GORENG"), ("2x Kopi Susu", 2, "Kopi Susu"), ("1Prs Sop Sui Jiao", 1, "Sop Sui Jiao"),
+    ("12 PCS Donat", 12, "Donat"),
+    ("50% CHICKEN ROYAL", None, "50% CHICKEN ROYAL"), ("1 x 20,000", None, "1 x 20,000"),
+    ("KENTHIR 2", None, "KENTHIR 2"), ("7UP", None, "7UP"),
+])
+def test_a_count_at_the_front_of_the_name_becomes_the_quantity(name, quantity, rest):
+    item = interpret(lines(items=[{"name": name, "total_price": 6000}])).items[0]
+    assert (item.quantity, item.name) == (quantity, rest)
+
+
+def test_a_quantity_the_model_already_gave_is_kept():
+    item = interpret(lines(items=[{"name": "2 TEH", "quantity": 3, "total_price": 9000}])).items[0]
+    assert (item.quantity, item.name) == (3, "2 TEH")
