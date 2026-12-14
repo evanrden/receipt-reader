@@ -42,6 +42,8 @@ def main(path: str):
     labels = pq.read_table(ROOT / "data" / "cord" / f"{split}.parquet", columns=["ground_truth"]).column(0).to_pylist()
     for r in rows:
         r["truth"] = truth_from_cord(json.loads(labels[r["index"]])["gt_parse"])
+        if FIRST:
+            r["pred"] = r.get("pred_first", r["pred"])
         if r["pred"].get("summary_lines"):
             r["pred"] = reinterpret(r["pred"])     # current rules, as evaluate_cord.py scores them
     caught = missed = false_alarm = quiet_right = 0
@@ -66,6 +68,8 @@ def main(path: str):
     print(f"  not flagged and right: {quiet_right} of {quiet_right + missed} "
           f"({quiet_right / max(quiet_right + missed, 1):.0%})  <- how far an unflagged receipt can be trusted")
 
+
+FIRST = "--first" in sys.argv     # score the first readings of a --second-look run
 
 if __name__ == "__main__":
     main(sys.argv[1])

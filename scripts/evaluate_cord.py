@@ -39,7 +39,7 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from receipt_reader.engines import make_engine  # noqa: E402
+from receipt_reader.engines import make_engine, read_checked  # noqa: E402
 from receipt_reader.interpret import interpret  # noqa: E402
 from receipt_reader.money import parse_amount, parse_quantity  # noqa: E402
 from receipt_reader.schema import ReceiptLines  # noqa: E402
@@ -176,12 +176,16 @@ def score(rows: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", default="ollama:qwen2.5vl:7b")
-    ap.add_argument("--split", default="validation", choices=["validation", "test", "train-0"],
-                    help="train-0: the first CORD training file, used as fresh receipts for a second round")
+    ap.add_argument("--split", default="validation",
+                    choices=["validation", "test", "train-0", "train-1", "train-2", "train-3"],
+                    help="train-N: CORD's training files, used as fresh receipts for later rounds")
     ap.add_argument("--start", type=int, default=0, help="first receipt (train-0: 100 = the unused second half)")
     ap.add_argument("--limit", type=int, default=100)
     ap.add_argument("--score-only", action="store_true", help="don't call the AI, score the cached predictions")
     ap.add_argument("--tag", default="", help="name for this variant (prompt/approach), kept apart in results/")
+    ap.add_argument("--second-look", action="store_true",
+                    help="re-ask the model when the maths check fails (as the app does); keeps the first reading too")
+    ap.add_argument("--first-only", action="store_true", help="score the first readings of a --second-look run")
     args = ap.parse_args()
 
     table = pq.read_table(ROOT / "data" / "cord" / f"{args.split}.parquet")
@@ -205,7 +209,12 @@ def main():
             truth = truth_from_cord(json.loads(rec["ground_truth"])["gt_parse"])
             row = {"index": i, "truth": truth, "pred": None, "seconds": None, "error": None}
             try:
-                reading = engine.read(rec["image"]["bytes"])
+                if args.second_look:
+                    reading = read_checked(engine, rec["image"]["bytes"])
+                    first = reading.first or reading.receipt
+                    row["pred_first"] = first.model_dump()
+                else:
+                    reading = engine.read(rec["image"]["bytes"])
                 row.update(pred=reading.receipt.model_dump(), seconds=round(reading.seconds, 2))
             except Exception as e:   # a failed reading counts as all wrong, not as skipped
                 row["error"] = f"{type(e).__name__}: {e}"[:300]
@@ -216,6 +225,9 @@ def main():
             print(f"[{i + 1 - first}/{n - first}] receipt {i}: {status}", flush=True)
 
     rows = [done[i] for i in sorted(done) if first <= i < n]
+    if args.first_only:
+        rows = [{**r, "pred": r.get("pred_first", r["pred"])} for r in rows]
+        score_file = score_file.with_name(score_file.name.replace(".score.json", ".first.score.json"))
     labels = table.column("ground_truth").to_pylist()
     for row in rows:      # current labelling rules, also for cached rows
         row["truth"] = truth_from_cord(json.loads(labels[row["index"]])["gt_parse"])

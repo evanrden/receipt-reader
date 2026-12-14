@@ -36,6 +36,14 @@ Rules:
 - Several images are consecutive pages of one document: read them as one.
 """
 
+RECHECK = """\
+Your reading does not add up:
+{problems}
+Look at the receipt again, especially those numbers, the quantities and any item you may have
+missed or read twice. Copy exactly what is printed and return the whole JSON again. If the
+receipt itself really doesn't add up, keep the numbers as printed.
+"""
+
 MAX_SIDE = 1600  # px; larger photos are scaled down before sending
 
 
@@ -58,6 +66,34 @@ class Reading:
     engine: str
     seconds: float
     raw: str
+    first: Receipt | None = None   # set when a second look replaced the first reading
+
+
+def read_checked(engine, image: bytes | list[bytes]) -> Reading:
+    """Read, check the arithmetic, and if it fails, ask the model to look again.
+
+    The second reading is kept only if it has fewer problems than the first, so a second look
+    can't make a receipt worse by the check's measure. (It could still invent numbers that add
+    up; the CORD scores in the README measure whether it does.)
+    """
+    from .checks import check
+
+    first = engine.read(image)
+    problems = check(first.receipt)
+    if not problems:
+        return first
+    try:
+        second = engine.read(image, previous=first.raw, problems=[p.message for p in problems])
+    except Exception:   # the first reading is still usable
+        return first
+    seconds = first.seconds + second.seconds
+    if len(check(second.receipt)) < len(problems):
+        return Reading(second.receipt, second.engine, seconds, second.raw, first=first.receipt)
+    return Reading(first.receipt, first.engine, seconds, first.raw)
+
+
+def _recheck(problems: list[str]) -> str:
+    return RECHECK.format(problems="\n".join(f"- {p}" for p in problems))
 
 
 class OllamaEngine:
@@ -72,19 +108,24 @@ class OllamaEngine:
     def name(self) -> str:
         return f"ollama:{self.model}"
 
-    def read(self, image: bytes | list[bytes]) -> Reading:
-        """One photo, or the pages of one document."""
+    def read(self, image: bytes | list[bytes], previous: str | None = None,
+             problems: list[str] | None = None) -> Reading:
+        """One photo, or the pages of one document. With previous + problems: a second look."""
         pages = _pages(image)
         start = time.perf_counter()
+        messages = [{
+            "role": "user",
+            "content": PROMPT,
+            "images": [base64.b64encode(image_bytes_for_model(p)).decode() for p in pages],
+        }]
+        if previous is not None:
+            messages += [{"role": "assistant", "content": previous},
+                         {"role": "user", "content": _recheck(problems or [])}]
         response = httpx.post(
             f"{self.host}/api/chat",
             json={
                 "model": self.model,
-                "messages": [{
-                    "role": "user",
-                    "content": PROMPT,
-                    "images": [base64.b64encode(image_bytes_for_model(p)).decode() for p in pages],
-                }],
+                "messages": messages,
                 "format": json_schema(),   # structured output: the reply must match the schema
                 "stream": False,
                 "think": False,
@@ -110,14 +151,18 @@ class GeminiEngine:
     def name(self) -> str:
         return f"gemini:{self.model}"
 
-    def read(self, image: bytes | list[bytes]) -> Reading:
+    def read(self, image: bytes | list[bytes], previous: str | None = None,
+             problems: list[str] | None = None) -> Reading:
         from google.genai import types
 
         start = time.perf_counter()
         parts = [types.Part.from_bytes(data=image_bytes_for_model(p), mime_type="image/jpeg") for p in _pages(image)]
+        contents = [*parts, PROMPT]
+        if previous is not None:
+            contents += [f"Your first reading:\n{previous}", _recheck(problems or [])]
         response = self._client.models.generate_content(
             model=self.model,
-            contents=[*parts, PROMPT],
+            contents=contents,
             config=types.GenerateContentConfig(
                 temperature=0,
                 response_mime_type="application/json",

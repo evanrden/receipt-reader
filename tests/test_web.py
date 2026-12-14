@@ -39,14 +39,21 @@ class FakeAI:
         self.answers = []      # Receipts (or exceptions) to return, in order
         self.seen = []         # first page of each reading
         self.pages = []        # number of pages in each reading
+        self.rechecks = []     # the problems given to each second look
+        self.last = COFFEE
 
-    def read(self, image) -> Reading:
+    def read(self, image, previous=None, problems=None) -> Reading:
+        if previous is not None:   # a second look: the next queued answer, or the same reading again
+            self.rechecks.append(problems)
+            answer = self.answers.pop(0) if self.answers else self.last
+            return Reading(answer, "fake:ai", 0.1, "{}")
         pages = [image] if isinstance(image, bytes) else list(image)
         self.pages.append(len(pages))
         self.seen.append(pages[0])
         answer = self.answers.pop(0) if self.answers else COFFEE
         if isinstance(answer, Exception):
             raise answer
+        self.last = answer
         return Reading(answer, "fake:ai", 0.1, "{}")
 
 
@@ -249,3 +256,27 @@ def test_two_uploads_of_the_same_file_at_once_add_it_once(client):
     assert sum(len(b["added"]) for b in bodies) == 1
     assert sum(len(b["rejected"]) for b in bodies) == 3
     assert len(client.get("/api/receipts").json()["receipts"]) == 1
+
+
+def test_a_reading_that_does_not_add_up_gets_a_second_look(client, ai):
+    misread = COFFEE.model_copy(update={"total": 36900})      # one digit wrong
+    ai.answers = [misread, COFFEE]
+    upload(client, ("struk.jpg", photo(), "image/jpeg"))
+    assert "the total says Rp 36.900" in " ".join(ai.rechecks[0])     # the model is told what's wrong
+    r = client.get("/api/receipts/1").json()
+    assert r["receipt"]["total"] == 39600 and r["issues"] == []
+    assert r["engine"].endswith("(second look)")
+
+
+def test_a_second_look_that_is_no_better_is_dropped(client, ai):
+    misread = COFFEE.model_copy(update={"total": 36900})
+    ai.answers = [misread]           # the second look returns the same reading
+    upload(client, ("struk.jpg", photo(), "image/jpeg"))
+    r = client.get("/api/receipts/1").json()
+    assert r["receipt"]["total"] == 36900 and r["issues"]
+    assert not r["engine"].endswith("(second look)")
+
+
+def test_a_reading_that_adds_up_is_not_read_twice(client, ai):
+    upload(client, ("struk.jpg", photo(), "image/jpeg"))
+    assert ai.rechecks == []
