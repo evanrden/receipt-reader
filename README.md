@@ -151,6 +151,9 @@ this round didn't touch. Every one of CORD's labelled receipts used so far has n
 so the next honest measurement needs new receipts (the rest of CORD's training set).
 
 `scripts/evaluate_cord.py` produces the scores and `scripts/check_flags.py` the review numbers.
+Each table shows the scores as they were at that round. Scoring the saved readings again
+(`--score-only`) always uses the current rules, so the `.score.json` files in `results/` show the
+later, higher numbers for receipts that were already used to write those rules.
 Readings are cached in `results/`, so rule changes can be re-scored without running the AI.
 
 ## Use it
@@ -211,3 +214,18 @@ pip install -r requirements-dev.txt
 pytest
 ruff check .
 ```
+
+## Data
+
+Accuracy is measured on CORD: Seunghyun Park, Seung Shin, Bado Lee, Junyeop Lee, Jaeheung Surh,
+Minjoon Seo and Hwalsuk Lee, ["CORD: A Consolidated Receipt Dataset for Post-OCR
+Parsing"](https://openreview.net/forum?id=SJl3z659UH), Document Intelligence Workshop at NeurIPS
+2019. Version 2 from [naver-clova-ix/cord-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2),
+licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The receipt in the screenshots
+is from CORD.
+
+`results/` holds this project's readings of CORD receipts next to CORD's labels for them (the
+`truth` field), so the scores can be checked without running the AI. To score them yourself,
+download the parquet files into `data/cord/` as `validation.parquet`, `test.parquet` and
+`train-0.parquet` ... `train-3.parquet`, then run
+`python scripts/evaluate_cord.py --split validation --tag v3-qty --score-only`.
