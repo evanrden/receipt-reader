@@ -18,10 +18,13 @@ from .schema import Item, Receipt, ReceiptLines
 # (restaurant tax), Servi Charge, Discounts, Tendered, DISC ITEM, Tax Included.
 # Second round, scored on fresh receipts from CORD's training set: TL/Totals/DU,
 # category totals ("Ttl Minuman"), and anything in brackets ("TOTAL (2 item)").
+# Third round (subtotal): NET SALES / DPP / HARGA JUAL / SUB. TOTAL, a "TOTAL" printed before
+# the tax and a "GRAND TOTAL", and "ITEMS: 1 ... 41,000" where the amount is the subtotal.
 RULES: list[tuple[str, re.Pattern]] = [
     # tax already inside the prices ("Total Tax Included", "PPN termasuk"): not added on top
     ("included_tax", re.compile(r"\b(incl|included|including|inclusive|termasuk)\b")),
-    ("subtotal", re.compile(r"sub\s*-?\s*total|\bsubttl\b|\bsub\s*ttl\b")),
+    ("subtotal", re.compile(
+        r"sub\W*total|\bsubttl\b|\bsub\s*ttl\b|\bnet\w*\s+(sales|amt|amount|total)\b|\bdpp\b|\bharga\s+jual\b")),
     # before "count": "DISC ITEM" is a discount, not a number of items
     ("discount", re.compile(r"\b(disc\w*|diskon|potongan|promo|hemat|voucher)\b")),
     ("count", re.compile(r"\b(item|items|qty|quantity|pcs|jumlah item|jml item|menu)\b")),
@@ -29,8 +32,10 @@ RULES: list[tuple[str, re.Pattern]] = [
     ("category", re.compile(r"\b(total|ttl|tl)\s+(makanan|minuman|food|foods|beverages?|drinks?|bev)\b")),
     ("change", re.compile(r"\b(change|kembali|kembalian|kembalian tunai)\b")),
     ("rounding", re.compile(r"\b(round|rounding|pembulatan)\b")),
-    ("tax", re.compile(r"\b(tax|pajak|ppn|pb\s*1|pbi|vat|pph)\b|\bp\.\s*rest\w*")),
+    ("tax", re.compile(r"\b(tax|pajak|ppn|pb\s*1|pbi|vat|pph)\b|\b[pf]\.\s*rest\w*")),   # F.Rest: P.Rest misread
     ("service_charge", re.compile(r"\b(service|svc|srv|s/c|sc|servi|servis|layanan)\b")),
+    # "Total Bayar" is the amount to pay, not the payment
+    ("total", re.compile(r"\btotal\s+(bayar|pembayaran|tagihan)\b")),
     ("paid", re.compile(
         r"\b(cash|tunai|debit|debet|credit|kredit|card|kartu|bayar|dibayar|payment|pembayaran|edc|qris|"
         r"ovo|gopay|go-pay|dana|shopeepay|linkaja|e-?money|flazz|bca|mandiri|bni|bri|visa|master|mastercard|"
@@ -68,6 +73,8 @@ def interpret(lines: ReceiptLines) -> Receipt:
     subtotal, tax, service = first("subtotal"), first("tax"), first("service_charge")
     # "TOTAL" then "GRAND TOTAL", or a total before and after rounding: the last one is what's paid
     total = last("total")
+    if subtotal is None:
+        subtotal = _unlabelled_subtotal(found, total, tax, service)
     if total is None and subtotal is not None and tax is None and service is None and not discount:
         total = subtotal          # small shops print only "Sub Total": nothing is added, so that is the total
     change = first("change")
@@ -90,6 +97,21 @@ def interpret(lines: ReceiptLines) -> Receipt:
 # "2 TEH MANIS", "2x KOPI", "1Prs Sop Sui Jiao": a count the model left at the front of the name.
 # A number followed by another digit or % ("50% CHICKEN", "1 x 20,000") is not a count.
 QTY_IN_NAME = re.compile(r"^\s*(\d{1,3})\s*(?:x|pcs|prs|porsi)?\s+(?=[^\d\s%])(?!x\s*\d)", re.IGNORECASE)
+
+
+def _unlabelled_subtotal(found: dict[str, list[int]], total, tax, service) -> int | None:
+    """A subtotal printed without the word "subtotal".
+
+    - "TOTAL 43,636 / TAX 4,364 / GRAND TOTAL 48,000": an earlier total that tax or service
+      is added to is the subtotal.
+    - "ITEMS: 1  41,000": the amount on an item-count line is the sum of the items
+      (a count is never in the thousands of Rupiah).
+    """
+    totals = found.get("total", [])
+    if len(totals) >= 2 and (tax or service) and totals[0] < totals[-1]:
+        return totals[0]
+    big_counts = [a for a in found.get("count", []) if a >= 1000]
+    return big_counts[0] if big_counts else None
 
 
 def _with_line_total(item: Item) -> Item:

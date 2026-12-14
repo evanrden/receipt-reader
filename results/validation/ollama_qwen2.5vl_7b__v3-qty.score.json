@@ -3,14 +3,14 @@
   "failed": 0,
   "fields": {
     "total": {
-      "right": 97,
+      "right": 98,
       "labelled": 98,
-      "accuracy": 0.9897959183673469
+      "accuracy": 1.0
     },
     "subtotal": {
-      "right": 58,
+      "right": 64,
       "labelled": 67,
-      "accuracy": 0.8656716417910447
+      "accuracy": 0.9552238805970149
     },
     "tax": {
       "right": 46,
@@ -29,9 +29,10 @@
     "name_f1": 0.9795918367346939,
     "strict_f1": 0.9523809523809523
   },
-  "fully_right": 0.89,
+  "fully_right": 0.9,
   "median_seconds": 3.62,
   "engine": "ollama:qwen2.5vl:7b",
   "split": "validation",
-  "tag": "v3-qty"
+  "tag": "v3-qty",
+  "start": 0
 }

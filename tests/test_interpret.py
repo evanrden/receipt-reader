@@ -104,3 +104,29 @@ def test_a_category_total_after_the_real_total_is_not_the_total():
     r = interpret(lines(("Subtotal", 179500), ("Pajak Rest. 10%", 17950), ("Total", 197450),
                         ("Ttl Makanan", 159500), ("Ttl Minuman", 20000)))
     assert r.total == 197450
+
+
+@pytest.mark.parametrize("label", ["NET SALES", "NETI AMT", "Net Total:", "DPP", "HARGA JUAL", "SUB. TOTAL"])
+def test_subtotals_printed_under_other_names(label):
+    assert classify(label) == "subtotal"
+
+
+def test_f_rest_is_a_misread_p_rest_and_total_bayar_is_the_total():
+    assert classify("F.Rest 10%") == "tax"
+    assert classify("Total Bayar") == "total"
+    assert classify("Bayar") == "paid"
+
+
+def test_a_total_before_tax_and_a_grand_total_is_the_subtotal():
+    r = interpret(lines(("TOTAL", 43636), ("TAX 10.00%", 4364), ("GRAND TOTAL", 48000), ("TUNAI", 50000)))
+    assert (r.subtotal, r.tax, r.total) == (43636, 4364, 48000)
+
+
+def test_two_totals_without_tax_are_not_a_subtotal():
+    r = interpret(lines(("Total", 41000), ("Total", 41000)))
+    assert r.subtotal is None and r.total == 41000
+
+
+def test_the_amount_on_an_item_count_line_is_the_subtotal():
+    assert interpret(lines(("ITEMS", 41000), ("Total", 41000))).subtotal == 41000
+    assert interpret(lines(("ITEMS", 1), ("Total", 41000))).subtotal is None

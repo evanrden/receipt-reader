@@ -178,6 +178,7 @@ def main():
     ap.add_argument("--engine", default="ollama:qwen2.5vl:7b")
     ap.add_argument("--split", default="validation", choices=["validation", "test", "train-0"],
                     help="train-0: the first CORD training file, used as fresh receipts for a second round")
+    ap.add_argument("--start", type=int, default=0, help="first receipt (train-0: 100 = the unused second half)")
     ap.add_argument("--limit", type=int, default=100)
     ap.add_argument("--score-only", action="store_true", help="don't call the AI, score the cached predictions")
     ap.add_argument("--tag", default="", help="name for this variant (prompt/approach), kept apart in results/")
@@ -186,6 +187,7 @@ def main():
     table = pq.read_table(ROOT / "data" / "cord" / f"{args.split}.parquet")
     stem = args.engine.replace(":", "_").replace("/", "_") + (f"__{args.tag}" if args.tag else "")
     cache = ROOT / "results" / args.split / (stem + ".jsonl")
+    score_file = cache.with_suffix(f".from{args.start}.score.json" if args.start else ".score.json")
     cache.parent.mkdir(parents=True, exist_ok=True)
     done = {}
     if cache.exists():
@@ -194,9 +196,9 @@ def main():
             done[row["index"]] = row
 
     engine = None if args.score_only else make_engine(args.engine)
-    n = min(args.limit, table.num_rows)
+    first, n = args.start, min(args.start + args.limit, table.num_rows)
     with cache.open("a", encoding="utf-8") as out:
-        for i in range(n):
+        for i in range(first, n):
             if i in done or engine is None:
                 continue
             rec = table.slice(i, 1).to_pylist()[0]
@@ -211,15 +213,15 @@ def main():
             out.flush()
             done[i] = row
             status = "error" if row["error"] else f"{row['seconds']}s"
-            print(f"[{len(done)}/{n}] receipt {i}: {status}", flush=True)
+            print(f"[{i + 1 - first}/{n - first}] receipt {i}: {status}", flush=True)
 
-    rows = [done[i] for i in sorted(done) if i < n]
+    rows = [done[i] for i in sorted(done) if first <= i < n]
     labels = table.column("ground_truth").to_pylist()
     for row in rows:      # current labelling rules, also for cached rows
         row["truth"] = truth_from_cord(json.loads(labels[row["index"]])["gt_parse"])
     result = score(rows)
-    result.update(engine=args.engine, split=args.split, tag=args.tag)
-    (cache.with_suffix(".score.json")).write_text(json.dumps(result, indent=2), encoding="utf-8")
+    result.update(engine=args.engine, split=args.split, tag=args.tag, start=first)
+    score_file.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
 
 
