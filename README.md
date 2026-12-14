@@ -7,9 +7,9 @@ marks anything that doesn't add up for a person to look at.
 ![The list of receipts](docs/list.png)
 
 **On receipts it had never seen** ([CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2)):
-85% read fully right on the test set, then 89% and 86% on two later batches of 100 fresh receipts
-after rule fixes; totals right on 96–97%. The maths check sends about 15–20% of receipts for review,
-and 94–98% of the ones it passes are fully right. Details below.
+85% read fully right on the test set, then 89%, 86% and 81% on three later batches of 100 fresh
+receipts; totals right on 95–97%. The maths check sends about 15–20% of receipts for review, and
+91–98% of the ones it passes are fully right. Details below.
 
 The AI runs **on your own computer** by default (Qwen2.5-VL through Ollama), so receipts never
 leave it. Google Gemini can be switched on instead.
@@ -127,6 +127,7 @@ scored on 100 receipts from CORD's training set that nothing had been tuned on (
 
 These are different receipts, so the two columns aren't an exact before and after; with 100
 receipts each number can move several points by chance. Subtotal is now the weakest field.
+
 ### Third round: the subtotal
 
 Most missed subtotals had been read correctly by the model, but were printed under another name:
@@ -134,7 +135,7 @@ Most missed subtotals had been read correctly by the model, but were printed und
 the amount on an "ITEMS" line. Rules for these were written from the receipts already used, then
 scored once on the other 100 receipts of the same file (`--split train-0 --start 100`):
 
-| | Fresh receipts, version 4 | **Next 100 fresh, version 5** |
+| | Fresh receipts, version 4 | **Next 100 fresh, version 5** (`v4.from100` readings, rescored) |
 |---|---|---|
 | Subtotal | 82% | **93%** (65 of 70) |
 | Total / tax | 97% / 89% | **96% / 95%** |
@@ -147,8 +148,33 @@ scored once on the other 100 receipts of the same file (`--split train-0 --start
 
 The subtotal fix held up on new receipts. The whole-receipt score went down 3 points; with a
 different 100 receipts, that is within chance, and the drop is in items and service charge, which
-this round didn't touch. Every one of CORD's labelled receipts used so far has now been looked at,
-so the next honest measurement needs new receipts (the rest of CORD's training set).
+this round didn't touch.
+
+### Fourth round: asking the model to look again (didn't work)
+
+When the maths check fails, the app can show the model its own reading and the exact problem
+("Items add up to Rp 115.453, but the subtotal implies Rp 216.361") and ask it to read the receipt
+again; the new reading is kept only if it has fewer problems. Tried on 100 receipts from CORD's
+second training file (`--split train-1 --second-look`), none used before:
+
+| | **100 new receipts, version 5** |
+|---|---|
+| Total / subtotal / tax | 95% / 92% / 96% |
+| Item lines right (F1) | 0.87 |
+| Whole receipt right | 81% |
+| Flagged for review | 18% |
+| Wrong receipts caught by the check | 11 of 18 |
+| Unflagged receipts that are right | 91% |
+| Second readings that were better | **0 of 18** |
+
+Qwen2.5-VL 7B gave back the same reading every time it was asked to look again, so the second
+look only doubled the time of a flagged receipt. It is off by default and can be switched on with
+`RECEIPT_SECOND_LOOK=1`, for a model that does correct itself.
+
+This batch was also harder: 81% fully right against 86–89% before. The 18 wrong receipts have
+mixed causes: an item's quantity or price wrong (10), an item missed, usually one (7), a wrong
+total (5), and an extra line read as an item (5); some receipts have several. No single fix
+covers most of them.
 
 `scripts/evaluate_cord.py` produces the scores and `scripts/check_flags.py` the review numbers.
 Each table shows the scores as they were at that round. Scoring the saved readings again
@@ -195,7 +221,7 @@ receipt_reader/
   web.py         FastAPI app; pages in templates/ and static/
   export.py      Excel
 scripts/         CORD scoring
-tests/           pytest (173 tests)
+tests/           pytest (177 tests)
 ```
 
 Things handled on purpose:

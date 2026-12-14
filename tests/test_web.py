@@ -258,7 +258,8 @@ def test_two_uploads_of_the_same_file_at_once_add_it_once(client):
     assert len(client.get("/api/receipts").json()["receipts"]) == 1
 
 
-def test_a_reading_that_does_not_add_up_gets_a_second_look(client, ai):
+def test_a_reading_that_does_not_add_up_gets_a_second_look(client, ai, monkeypatch):
+    monkeypatch.setenv("RECEIPT_SECOND_LOOK", "1")
     misread = COFFEE.model_copy(update={"total": 36900})      # one digit wrong
     ai.answers = [misread, COFFEE]
     upload(client, ("struk.jpg", photo(), "image/jpeg"))
@@ -268,7 +269,8 @@ def test_a_reading_that_does_not_add_up_gets_a_second_look(client, ai):
     assert r["engine"].endswith("(second look)")
 
 
-def test_a_second_look_that_is_no_better_is_dropped(client, ai):
+def test_a_second_look_that_is_no_better_is_dropped(client, ai, monkeypatch):
+    monkeypatch.setenv("RECEIPT_SECOND_LOOK", "1")
     misread = COFFEE.model_copy(update={"total": 36900})
     ai.answers = [misread]           # the second look returns the same reading
     upload(client, ("struk.jpg", photo(), "image/jpeg"))
@@ -278,5 +280,12 @@ def test_a_second_look_that_is_no_better_is_dropped(client, ai):
 
 
 def test_a_reading_that_adds_up_is_not_read_twice(client, ai):
+    upload(client, ("struk.jpg", photo(), "image/jpeg"))
+    assert ai.rechecks == []
+
+
+def test_the_second_look_is_off_unless_switched_on(client, ai, monkeypatch):
+    monkeypatch.delenv("RECEIPT_SECOND_LOOK", raising=False)
+    ai.answers = [COFFEE.model_copy(update={"total": 36900})]
     upload(client, ("struk.jpg", photo(), "image/jpeg"))
     assert ai.rechecks == []
