@@ -176,7 +176,8 @@ def score(rows: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", default="ollama:qwen2.5vl:7b")
-    ap.add_argument("--split", default="validation", choices=["validation", "test"])
+    ap.add_argument("--split", default="validation", choices=["validation", "test", "train-0"],
+                    help="train-0: the first CORD training file, used as fresh receipts for a second round")
     ap.add_argument("--limit", type=int, default=100)
     ap.add_argument("--score-only", action="store_true", help="don't call the AI, score the cached predictions")
     ap.add_argument("--tag", default="", help="name for this variant (prompt/approach), kept apart in results/")

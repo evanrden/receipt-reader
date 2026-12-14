@@ -16,6 +16,8 @@ from .schema import Item, Receipt, ReceiptLines
 # "SUBTOTAL" must be tested before "TOTAL", counts ("Total Item") before totals.
 # Labels added after reading the mistakes on CORD validation receipts: P.Rest/P.Resto
 # (restaurant tax), Servi Charge, Discounts, Tendered, DISC ITEM, Tax Included.
+# Second round, scored on fresh receipts from CORD's training set: TL/Totals/DU,
+# category totals ("Ttl Minuman"), and anything in brackets ("TOTAL (2 item)").
 RULES: list[tuple[str, re.Pattern]] = [
     # tax already inside the prices ("Total Tax Included", "PPN termasuk"): not added on top
     ("included_tax", re.compile(r"\b(incl|included|including|inclusive|termasuk)\b")),
@@ -23,6 +25,8 @@ RULES: list[tuple[str, re.Pattern]] = [
     # before "count": "DISC ITEM" is a discount, not a number of items
     ("discount", re.compile(r"\b(disc\w*|diskon|potongan|promo|hemat|voucher)\b")),
     ("count", re.compile(r"\b(item|items|qty|quantity|pcs|jumlah item|jml item|menu)\b")),
+    # a total per category, printed next to the real total: "Ttl Makanan", "Total Food"
+    ("category", re.compile(r"\b(total|ttl|tl)\s+(makanan|minuman|food|foods|beverages?|drinks?|bev)\b")),
     ("change", re.compile(r"\b(change|kembali|kembalian|kembalian tunai)\b")),
     ("rounding", re.compile(r"\b(round|rounding|pembulatan)\b")),
     ("tax", re.compile(r"\b(tax|pajak|ppn|pb\s*1|pbi|vat|pph)\b|\bp\.\s*rest\w*")),
@@ -31,14 +35,15 @@ RULES: list[tuple[str, re.Pattern]] = [
         r"\b(cash|tunai|debit|debet|credit|kredit|card|kartu|bayar|dibayar|payment|pembayaran|edc|qris|"
         r"ovo|gopay|go-pay|dana|shopeepay|linkaja|e-?money|flazz|bca|mandiri|bni|bri|visa|master|mastercard|"
         r"gift\w*|gv|tender\w*)\b")),
-    ("total", re.compile(r"\b(total|ttl|grand total|jumlah|amount|tagihan|netto|due)\b")),
+    ("total", re.compile(r"\b(totals?|ttl|tl|grand total|jumlah|amount|tagihan|netto|due|du)\b")),
 ]
 
 
 
 def classify(label: str) -> str:
     """'PB1 10%' -> 'tax', 'Kembali' -> 'change', 'Ongkir' -> 'other'."""
-    text = " ".join(str(label).lower().split())
+    text = re.sub(r"\(.*?\)", " ", str(label).lower())     # "TOTAL (2 item)": the bracket is a note
+    text = " ".join(text.split())
     for field, pattern in RULES:
         if pattern.search(text):
             return field

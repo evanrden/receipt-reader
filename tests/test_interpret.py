@@ -88,3 +88,19 @@ def test_a_count_at_the_front_of_the_name_becomes_the_quantity(name, quantity, r
 def test_a_quantity_the_model_already_gave_is_kept():
     item = interpret(lines(items=[{"name": "2 TEH", "quantity": 3, "total_price": 9000}])).items[0]
     assert (item.quantity, item.name) == (3, "2 TEH")
+
+
+@pytest.mark.parametrize("label, field", [
+    ("TL", "total"), ("Totals", "total"), ("DU", "total"), ("TOTAL (2 item)", "total"),
+    ("TOTAL (Qty 2.00 60.000)", "total"), ("Total Item", "count"), ("Total Kembalian", "change"),
+    ("Ttl Makanan", "category"), ("Ttl Minuman", "category"), ("Total Food", "category"),
+    ("Discount (0 %)", "discount"),
+])
+def test_second_round_labels(label, field):
+    assert classify(label) == field
+
+
+def test_a_category_total_after_the_real_total_is_not_the_total():
+    r = interpret(lines(("Subtotal", 179500), ("Pajak Rest. 10%", 17950), ("Total", 197450),
+                        ("Ttl Makanan", 159500), ("Ttl Minuman", 20000)))
+    assert r.total == 197450

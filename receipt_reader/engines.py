@@ -24,7 +24,8 @@ Rules:
   (headers, addresses, thank-you notes). Modifiers like "Less Ice" or "+Hot"
   printed under an item are not separate items.
 - Amounts are Indonesian Rupiah. Return whole numbers without separators:
-  "45,500", "45.500" and "Rp 45.500" all mean 45500.
+  "45,500", "45.500" and "Rp 45.500" all mean 45500. Two digits after the last
+  separator are cents: "365,000.00" and "365.000,00" mean 365000.
 - quantity: the count printed on the item's line, often before the name ("2 TEH MANIS")
   or in its own column ("2 x 4,000"). Put it in quantity, not in the name; null if none.
 - total_price of an item is the amount printed on its line.
