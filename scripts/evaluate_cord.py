@@ -211,8 +211,8 @@ def main():
             try:
                 if args.second_look:
                     reading = read_checked(engine, rec["image"]["bytes"])
-                    first = reading.first or reading.receipt
-                    row["pred_first"] = first.model_dump()
+                    initial = reading.first or reading.receipt
+                    row["pred_first"] = initial.model_dump()
                 else:
                     reading = engine.read(rec["image"]["bytes"])
                 row.update(pred=reading.receipt.model_dump(), seconds=round(reading.seconds, 2))
