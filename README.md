@@ -7,9 +7,9 @@ marks anything that doesn't add up for a person to look at.
 ![The list of receipts](docs/list.png)
 
 **On receipts it had never seen** ([CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2)):
-85% read fully right on the test set; after one round of fixes, 89% on 100 fresh receipts, with the
-total right on 97%. The maths check sends about 15–20% of receipts for review, and 94–98% of the
-ones it passes are fully right. Details below.
+85% read fully right on the test set, then 89% and 86% on two later batches of 100 fresh receipts
+after rule fixes; totals right on 96–97%. The maths check sends about 15–20% of receipts for review,
+and 94–98% of the ones it passes are fully right. Details below.
 
 The AI runs **on your own computer** by default (Qwen2.5-VL through Ollama), so receipts never
 leave it. Google Gemini can be switched on instead.
@@ -127,7 +127,28 @@ scored on 100 receipts from CORD's training set that nothing had been tuned on (
 
 These are different receipts, so the two columns aren't an exact before and after; with 100
 receipts each number can move several points by chance. Subtotal is now the weakest field.
-The second 100 receipts in that file are kept for the next round.
+### Third round: the subtotal
+
+Most missed subtotals had been read correctly by the model, but were printed under another name:
+"NET SALES", "DPP" (the tax base), "HARGA JUAL", a "TOTAL" followed by tax and a "GRAND TOTAL", or
+the amount on an "ITEMS" line. Rules for these were written from the receipts already used, then
+scored once on the other 100 receipts of the same file (`--split train-0 --start 100`):
+
+| | Fresh receipts, version 4 | **Next 100 fresh, version 5** |
+|---|---|---|
+| Subtotal | 82% | **93%** (65 of 70) |
+| Total / tax | 97% / 89% | **96% / 95%** |
+| Service charge | 93% (of 14) | **67%** (6 of 9) |
+| Item lines right (F1) | 0.96 | **0.92** |
+| Whole receipt right | 89% | **86%** |
+| Flagged for review | 15% | **20%** |
+| Wrong receipts caught by the check | 7 of 9 | **8 of 12** |
+| Unflagged receipts that are right | 98% | **95%** |
+
+The subtotal fix held up on new receipts. The whole-receipt score went down 3 points; with a
+different 100 receipts, that is within chance, and the drop is in items and service charge, which
+this round didn't touch. Every one of CORD's labelled receipts used so far has now been looked at,
+so the next honest measurement needs new receipts (the rest of CORD's training set).
 
 `scripts/evaluate_cord.py` produces the scores and `scripts/check_flags.py` the review numbers.
 Readings are cached in `results/`, so rule changes can be re-scored without running the AI.
@@ -171,7 +192,7 @@ receipt_reader/
   web.py         FastAPI app; pages in templates/ and static/
   export.py      Excel
 scripts/         CORD scoring
-tests/           pytest (163 tests)
+tests/           pytest (173 tests)
 ```
 
 Things handled on purpose:
