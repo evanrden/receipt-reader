@@ -27,10 +27,10 @@ from .store import DONE, FAILED, QUEUED, READING, Row, Store
 from .worker import Worker, page_file, page_files
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_ENGINE = "ollama:qwen3-vl:8b-instruct"
+DEFAULT_ENGINE = "ollama:qwen2.5vl:7b"   # measured best on CORD validation (see README)
 ENGINES = {
-    "ollama:qwen3-vl:8b-instruct": "Local AI: Qwen3-VL 8B (private, free)",
     "ollama:qwen2.5vl:7b": "Local AI: Qwen2.5-VL 7B (private, free)",
+    "ollama:qwen3-vl:8b-instruct": "Local AI: Qwen3-VL 8B (private, free)",
     "gemini:gemini-2.5-flash": "Google Gemini 2.5 Flash (cloud)",
 }
 

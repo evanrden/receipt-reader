@@ -2,8 +2,8 @@
 Score an engine on CORD, a public set of labelled Indonesian receipts
 (naver-clova-ix/cord-v2, CC BY 4.0).
 
-    python scripts/evaluate_cord.py --engine ollama:qwen3-vl:8b-instruct --split validation
-    python scripts/evaluate_cord.py --engine ollama:qwen3-vl:8b-instruct --split test --limit 100
+    python scripts/evaluate_cord.py --engine ollama:qwen2.5vl:7b --split validation
+    python scripts/evaluate_cord.py --engine ollama:qwen2.5vl:7b --split test --limit 100
 
 Use the validation split to choose between models and prompts; report the test
 split once, at the end, so the number isn't tuned to the photos it's quoted on.
@@ -175,7 +175,7 @@ def score(rows: list[dict]) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--engine", default="ollama:qwen3-vl:8b-instruct")
+    ap.add_argument("--engine", default="ollama:qwen2.5vl:7b")
     ap.add_argument("--split", default="validation", choices=["validation", "test"])
     ap.add_argument("--limit", type=int, default=100)
     ap.add_argument("--score-only", action="store_true", help="don't call the AI, score the cached predictions")

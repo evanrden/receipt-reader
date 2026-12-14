@@ -58,7 +58,7 @@ class Reading:
 
 
 class OllamaEngine:
-    def __init__(self, model: str = "qwen3-vl:8b-instruct", host: str | None = None, timeout: float = 300):
+    def __init__(self, model: str = "qwen2.5vl:7b", host: str | None = None, timeout: float = 300):
         self.model = model
         self.host = (host or os.getenv("OLLAMA_HOST") or "http://127.0.0.1:11434").rstrip("/")
         if not self.host.startswith("http"):
@@ -127,10 +127,10 @@ class GeminiEngine:
 
 
 def make_engine(spec: str):
-    """'ollama:qwen3-vl:8b-instruct' or 'gemini:gemini-2.5-flash'."""
+    """'ollama:qwen2.5vl:7b' or 'gemini:gemini-2.5-flash'."""
     kind, _, model = spec.partition(":")
     if kind == "ollama":
-        return OllamaEngine(model or "qwen3-vl:8b-instruct")
+        return OllamaEngine(model or "qwen2.5vl:7b")
     if kind == "gemini":
         return GeminiEngine(model or "gemini-2.5-flash")
     raise ValueError(f"unknown engine {spec!r}; use ollama:<model> or gemini:<model>")

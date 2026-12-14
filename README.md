@@ -6,7 +6,7 @@ marks anything that doesn't add up for a person to look at.
 
 ![The list of receipts](docs/list.png)
 
-The AI runs **on your own computer** by default (Qwen3-VL through Ollama), so receipts never
+The AI runs **on your own computer** by default (Qwen2.5-VL through Ollama), so receipts never
 leave it. Google Gemini can be switched on instead.
 
 ## Why the maths check
@@ -58,8 +58,22 @@ And how much the maths check helps, on the same receipts:
 - **98%** of the receipts it doesn't flag are fully right.
 
 These numbers are flattering, because the rules were written while looking at these receipts.
-**Still to do:** the same measurement for Qwen3-VL (now the default), and the final score on the
-untouched test set.
+### Which local model
+
+Newer isn't better here. On the same 100 receipts, with the same rules:
+
+| | Qwen2.5-VL 7B | Qwen3-VL 8B |
+|---|---|---|
+| Total / tax read correctly | 98% / 98% | 97% / 96% |
+| Item lines right (F1) | 0.90 | 0.84 |
+| Whole receipt right | 80% | 72% |
+| Correct receipts flagged needlessly | 5 | 11 |
+| Median seconds per receipt (RTX 4090 laptop) | 3.5 | 5.4 |
+
+Qwen3-VL reads the prices as well but usually leaves out the quantity. Qwen2.5-VL is the
+default; both can be picked in the app.
+
+**Still to do:** the final score on the untouched test set.
 
 `scripts/evaluate_cord.py` produces the scores and `scripts/check_flags.py` the review numbers.
 Readings are cached in `results/`, so rule changes can be re-scored without running the AI.
@@ -69,7 +83,7 @@ Readings are cached in `results/`, so rule changes can be re-scored without runn
 You need Python 3.10+ and [Ollama](https://ollama.com) with a vision model:
 
 ```bash
-ollama pull qwen3-vl:8b-instruct
+ollama pull qwen2.5vl:7b
 ```
 
 Then double-click **`run.bat`** (it installs what it needs the first time), or:
