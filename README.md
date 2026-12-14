@@ -6,9 +6,10 @@ marks anything that doesn't add up for a person to look at.
 
 ![The list of receipts](docs/list.png)
 
-**On 100 receipts it had never seen** ([CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2)
-test set): 85% read fully right, item lines F1 0.91, total right on 90%. The maths check sent 21% of
-receipts for review, and 94% of the ones it passed were fully right. Details below.
+**On receipts it had never seen** ([CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2)):
+85% read fully right on the test set; after one round of fixes, 89% on 100 fresh receipts, with the
+total right on 97%. The maths check sends about 15–20% of receipts for review, and 94–98% of the
+ones it passes are fully right. Details below.
 
 The AI runs **on your own computer** by default (Qwen2.5-VL through Ollama), so receipts never
 leave it. Google Gemini can be switched on instead.
@@ -106,8 +107,27 @@ an extra zero or "365000.00" read as 36,500,000 (consistent with the other lines
 can't see it).
 
 The rules are not changed to fit these receipts: that would turn the test set into another
-validation set. The next round of rule fixes will be scored on receipts from CORD's training set
-that haven't been used yet.
+validation set.
+
+### Second round, on fresh receipts
+
+The label rules were then extended (TL, Totals, DU; category totals such as "Ttl Minuman"; notes in
+brackets, as in "TOTAL (2 item)"), and the prompt now says that ".00" at the end is cents. This was
+scored on 100 receipts from CORD's training set that nothing had been tuned on (`--split train-0`):
+
+| | Test set, version 3 | **Fresh receipts, version 4** |
+|---|---|---|
+| Total read correctly | 90% | **97%** (95 of 98) |
+| Subtotal / tax / service | 85% / 88% / 83% | **82% / 89% / 93%** |
+| Item lines right (F1) | 0.91 | **0.96** |
+| Whole receipt right | 85% | **89%** |
+| Flagged for review | 21% | **15%** |
+| Wrong receipts caught by the check | 10 of 15 | **7 of 9** |
+| Unflagged receipts that are right | 94% | **98%** |
+
+These are different receipts, so the two columns aren't an exact before and after; with 100
+receipts each number can move several points by chance. Subtotal is now the weakest field.
+The second 100 receipts in that file are kept for the next round.
 
 `scripts/evaluate_cord.py` produces the scores and `scripts/check_flags.py` the review numbers.
 Readings are cached in `results/`, so rule changes can be re-scored without running the AI.
@@ -151,7 +171,7 @@ receipt_reader/
   web.py         FastAPI app; pages in templates/ and static/
   export.py      Excel
 scripts/         CORD scoring
-tests/           pytest (151 tests)
+tests/           pytest (163 tests)
 ```
 
 Things handled on purpose:
