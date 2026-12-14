@@ -25,6 +25,8 @@ Rules:
   printed under an item are not separate items.
 - Amounts are Indonesian Rupiah. Return whole numbers without separators:
   "45,500", "45.500" and "Rp 45.500" all mean 45500.
+- quantity: the count printed on the item's line, often before the name ("2 TEH MANIS")
+  or in its own column ("2 x 4,000"). Put it in quantity, not in the name; null if none.
 - total_price of an item is the amount printed on its line.
 - summary_lines: copy every line below the items that has an amount (subtotal,
   discount, service, tax such as PB1 or PPN, total, cash or card payment,

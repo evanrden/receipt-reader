@@ -37,30 +37,34 @@ Measured on [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), 1,00
 receipts from Indonesian shops and restaurants (CC BY 4.0). Model choices and rules were tuned
 on its **validation** set; the **test** set is kept apart for one final measurement.
 
-Qwen2.5-VL 7B on 100 validation receipts:
+Qwen2.5-VL 7B on 100 validation receipts, three versions of the approach:
 
-| | AI fills in the totals | AI copies lines, rules interpret them |
-|---|---|---|
-| Total read correctly | 83% | 98% |
-| Tax read correctly | 45% | 98% |
-| Item names found (F1) | 0.97 | 0.98 |
-| Item lines right, name, quantity and price (F1) | 0.91 | 0.90 |
-| Whole receipt right (every item and the total) | 72% | 80% |
+| | 1. AI fills in the totals | 2. AI copies lines, rules interpret them | 3. + asked for the quantity |
+|---|---|---|---|
+| Total read correctly | 83% | 98% | 98% |
+| Tax read correctly | 45% | 98% | 98% |
+| Service charge | 85% | 92% | 100% |
+| Item names found (F1) | 0.97 | 0.98 | 0.98 |
+| Item lines right, name, quantity and price (F1) | 0.91 | 0.90 | 0.95 |
+| Whole receipt right (every item and the total) | 72% | 80% | 88% |
 
-Copying lines first cost some item accuracy (0.87). Most of the lost lines had the right price
-but no quantity: the model had written it into the name ("2 KOL GORENG"). A rule now takes a
-count off the front of a name; what's left is mostly quantities the model didn't read at all.
+Version 2 fixed the totals but first cost some item accuracy: most lost lines had the right price
+but no quantity, because the model wrote it into the name ("2 KOL GORENG"). A rule that takes a
+count off the front of a name helped, and one line in the prompt asking for the quantity in its
+own field helped more.
 
-And how much the maths check helps, on the same receipts:
+And how much the maths check helps (version 3, same receipts):
 
-- it flags **13%** of receipts for review;
-- it catches **8 of the 10** receipts that were read wrong;
-- **98%** of the receipts it doesn't flag are fully right.
+- it flags **15%** of receipts for review;
+- it catches **9 of the 10** receipts that were read wrong;
+- **99%** of the receipts it doesn't flag (84 of 85) are fully right.
 
-These numbers are flattering, because the rules were written while looking at these receipts.
+These numbers are flattering, because the rules and the prompt were written while looking at
+these receipts.
+
 ### Which local model
 
-Newer isn't better here. On the same 100 receipts, with the same rules:
+Newer isn't better here. On the same 100 receipts, with the rules and prompt of version 2:
 
 | | Qwen2.5-VL 7B | Qwen3-VL 8B |
 |---|---|---|
