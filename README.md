@@ -6,6 +6,10 @@ marks anything that doesn't add up for a person to look at.
 
 ![The list of receipts](docs/list.png)
 
+**On 100 receipts it had never seen** ([CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2)
+test set): 85% read fully right, item lines F1 0.91, total right on 90%. The maths check sent 21% of
+receipts for review, and 94% of the ones it passed were fully right. Details below.
+
 The AI runs **on your own computer** by default (Qwen2.5-VL through Ollama), so receipts never
 leave it. Google Gemini can be switched on instead.
 
@@ -77,7 +81,33 @@ Newer isn't better here. On the same 100 receipts, with the rules and prompt of 
 Qwen3-VL reads the prices as well but usually leaves out the quantity. Qwen2.5-VL is the
 default; both can be picked in the app.
 
-**Still to do:** the final score on the untouched test set.
+### The final score, on receipts never looked at
+
+Version 3 with Qwen2.5-VL, run once on the 100 receipts of CORD's test set, which no rule or prompt
+was written against:
+
+| | Validation (tuned on) | **Test (untouched)** |
+|---|---|---|
+| Total read correctly | 98% | **90%** (85 of 95) |
+| Subtotal / tax / service | 87% / 98% / 100% | **85% / 88% / 83%** |
+| Item names found (F1) | 0.98 | **0.99** |
+| Item lines right (F1) | 0.95 | **0.91** |
+| Whole receipt right | 88% | **85%** |
+| Flagged for review | 15% | **21%** |
+| Wrong receipts caught by the check | 9 of 10 | **10 of 15** |
+| Unflagged receipts that are right | 99% | **94%** |
+| Median seconds per receipt | 3.6 | 3.7 |
+
+Items held up; the totals dropped. Of the 10 wrong totals, 7 were read correctly by the model but
+missed by the label rules, which had never met these spellings: "TL", "Totals", "DU" (amount due),
+"TOTAL (2 item)" taken for an item count, and a category line "Ttl Minuman" after the real total.
+The other 3 were the model's own misreads: one digit (caught by the check), and two totals with
+an extra zero or "365000.00" read as 36,500,000 (consistent with the other lines, so the check
+can't see it).
+
+The rules are not changed to fit these receipts: that would turn the test set into another
+validation set. The next round of rule fixes will be scored on receipts from CORD's training set
+that haven't been used yet.
 
 `scripts/evaluate_cord.py` produces the scores and `scripts/check_flags.py` the review numbers.
 Readings are cached in `results/`, so rule changes can be re-scored without running the AI.
